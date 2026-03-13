@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Diff Tool</title>
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>File Diff Tool</h1>
+            <p>Compare two files side by side using git diff</p>
+        </div>
+        
+        <div class="content">
+            <div class="file-panel">
+                <h2 class="panel-title">Original File</h2>
+                <div class="drop-zone" id="dropZone1">
+                    <div class="upload-icon">📁</div>
+                    <div class="drop-zone-text">Drag & drop your file here</div>
+                    <div class="drop-zone-subtext">or click to browse</div>
+                    <input type="file" id="fileInput1" accept="text/*,.csv,.json,.xml,.yml,.yaml,.conf,.cfg,.ini,.log,.md,.txt">
+                </div>
+                <div class="file-info" id="fileInfo1">
+                    <div class="file-name" id="fileName1"></div>
+                    <div class="file-size" id="fileSize1"></div>
+                </div>
+                <div class="file-content" id="fileContent1" contenteditable="false" spellcheck="false"></div>
+            </div>
+            
+            <div class="file-panel">
+                <h2 class="panel-title">Modified File</h2>
+                <div class="drop-zone" id="dropZone2">
+                    <div class="upload-icon">📁</div>
+                    <div class="drop-zone-text">Drag & drop your file here</div>
+                    <div class="drop-zone-subtext">or click to browse</div>
+                    <input type="file" id="fileInput2" accept="text/*,.csv,.json,.xml,.yml,.yaml,.conf,.cfg,.ini,.log,.md,.txt">
+                </div>
+                <div class="file-info" id="fileInfo2">
+                    <div class="file-name" id="fileName2"></div>
+                    <div class="file-size" id="fileSize2"></div>
+                </div>
+                <div class="file-content" id="fileContent2" contenteditable="false" spellcheck="false"></div>
+            </div>
+        </div>
+        
+        <div class="diff-controls">
+            <button class="diff-button" id="diffButton" disabled>
+                Compare Files
+            </button>
+            <button class="recompare-button" id="recompareButton" style="display: none;">
+                Recompare Edited Content
+            </button>
+        </div>
+        
+        <div class="diff-result" id="diffResult">
+            <h3 style="margin-bottom: 15px; color: #333;">Diff Result</h3>
+            <div class="diff-content" id="diffContent"></div>
+        </div>
+    </div>
+
+    <script>
+        class FileDiffTool {
+            constructor() {
+                this.file1 = null;
+                this.file2 = null;
+                this.initializeEventListeners();
+            }
+
+            initializeEventListeners() {
+                // File 1 handlers
+                const dropZone1 = document.getElementById('dropZone1');
+                const fileInput1 = document.getElementById('fileInput1');
+                
+                dropZone1.addEventListener('click', () => fileInput1.click());
+                fileInput1.addEventListener('change', (e) => this.handleFileSelect(e, 1));
+                
+                this.setupDragAndDrop(dropZone1, 1);
+                
+                // File 2 handlers
+                const dropZone2 = document.getElementById('dropZone2');
+                const fileInput2 = document.getElementById('fileInput2');
+                
+                dropZone2.addEventListener('click', () => fileInput2.click());
+                fileInput2.addEventListener('change', (e) => this.handleFileSelect(e, 2));
+                
+                this.setupDragAndDrop(dropZone2, 2);
+                
+                // Diff button
+                document.getElementById('diffButton').addEventListener('click', () => this.performDiff());
+                
+                // Recompare button
+                document.getElementById('recompareButton').addEventListener('click', () => this.recompareEditedContent());
+            }
+
+            setupDragAndDrop(dropZone, fileNumber) {
+                dropZone.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    dropZone.classList.add('dragover');
+                });
+
+                dropZone.addEventListener('dragleave', () => {
+                    dropZone.classList.remove('dragover');
+                });
+
+                dropZone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('dragover');
+                    
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        this.handleFile(files[0], fileNumber);
+                    }
+                });
+            }
+
+            handleFileSelect(event, fileNumber) {
+                const file = event.target.files[0];
+                if (file) {
+                    this.handleFile(file, fileNumber);
+                }
+            }
+
+            handleFile(file, fileNumber) {
+                if (fileNumber === 1) {
+                    this.file1 = file;
+                    this.updateFileInfo(file, 1);
+                } else {
+                    this.file2 = file;
+                    this.updateFileInfo(file, 2);
+                }
+                
+                this.updateDiffButton();
+            }
+
+            updateFileInfo(file, fileNumber) {
+                const dropZone = document.getElementById(`dropZone${fileNumber}`);
+                const fileInfo = document.getElementById(`fileInfo${fileNumber}`);
+                const fileName = document.getElementById(`fileName${fileNumber}`);
+                const fileSize = document.getElementById(`fileSize${fileNumber}`);
+                const fileContent = document.getElementById(`fileContent${fileNumber}`);
+                
+                dropZone.classList.add('has-file');
+                fileInfo.classList.add('show');
+                fileName.textContent = file.name;
+                fileSize.textContent = this.formatFileSize(file.size);
+                
+                // Read and display file content
+                this.readFileContent(file, fileNumber);
+            }
+
+            formatFileSize(bytes) {
+                if (bytes === 0) return '0 Bytes';
+                const k = 1024;
+                const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            }
+
+            readFileContent(file, fileNumber) {
+                const reader = new FileReader();
+                const fileContent = document.getElementById(`fileContent${fileNumber}`);
+                
+                reader.onload = (e) => {
+                    const content = e.target.result;
+                    fileContent.textContent = content;
+                    fileContent.classList.add('show');
+                };
+                
+                reader.onerror = () => {
+                    fileContent.textContent = 'Error reading file content';
+                    fileContent.classList.add('show');
+                };
+                
+                reader.readAsText(file);
+            }
+
+            updateDiffButton() {
+                const diffButton = document.getElementById('diffButton');
+                diffButton.disabled = !(this.file1 && this.file2);
+            }
+
+            async performDiff() {
+                if (!this.file1 || !this.file2) return;
+
+                const diffButton = document.getElementById('diffButton');
+                const diffResult = document.getElementById('diffResult');
+                const diffContent = document.getElementById('diffContent');
+                
+                // Show loading state
+                diffButton.innerHTML = 'Comparing... <span class="loading"></span>';
+                diffButton.disabled = true;
+                
+                try {
+                    const formData = new FormData();
+                    formData.append('file1', this.file1);
+                    formData.append('file2', this.file2);
+                    
+                    console.log('Sending request to diff.php...');
+                    const response = await fetch('diff.php', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    console.log('Response status:', response.status);
+                    const result = await response.json();
+                    console.log('Response result:', result);
+                    
+                    if (result.success) {
+                        console.log('Diff successful, formatting result...');
+                        this.displayDiffInFiles(result.diff);
+                        console.log('Diff result should now be visible in file areas');
+                    } else {
+                        console.log('Diff failed:', result.error);
+                        this.showError(result.error || 'An error occurred while comparing files');
+                    }
+                } catch (error) {
+                    console.error('Network error:', error);
+                    this.showError('Network error: ' + error.message);
+                } finally {
+                    diffButton.innerHTML = 'Compare Files';
+                    diffButton.disabled = false;
+                }
+            }
+
+            displayDiffInFiles(diffText) {
+                if (!diffText || diffText.trim() === '') {
+                    document.getElementById('fileContent1').textContent = 'No differences found';
+                    document.getElementById('fileContent2').textContent = 'No differences found';
+                    return;
+                }
+
+                // Read original file contents
+                const reader1 = new FileReader();
+                const reader2 = new FileReader();
+
+                reader1.onload = (e1) => {
+                    reader2.onload = (e2) => {
+                        const originalLines = e1.target.result.split('\n');
+                        const modifiedLines = e2.target.result.split('\n');
+                        
+                        // Parse diff and apply to file contents
+                        const { originalWithDiff, modifiedWithDiff } = this.parseDiffAndApply(diffText, originalLines, modifiedLines);
+                        
+                        // Update file content areas with highlighted changes
+                        const fileContent1 = document.getElementById('fileContent1');
+                        const fileContent2 = document.getElementById('fileContent2');
+                        
+                        fileContent1.innerHTML = originalWithDiff;
+                        fileContent2.innerHTML = modifiedWithDiff;
+                        
+                        // Make content editable after diff
+                        fileContent1.contentEditable = 'true';
+                        fileContent2.contentEditable = 'true';
+                        
+                        // Show recompare button
+                        document.getElementById('recompareButton').style.display = 'inline-block';
+                        
+                        // Set up synchronized scrolling for diff comparison
+                        this.setupDiffScrolling();
+                    };
+                    reader2.readAsText(this.file2);
+                };
+                reader1.readAsText(this.file1);
+            }
+
+            parseDiffAndApply(diffText, originalLines, modifiedLines) {
+                const lines = diffText.replace(/\r\n/g, '\n').split('\n');
+                let originalResult = [];
+                let modifiedResult = [];
+                let origIndex = 0;
+                let modIndex = 0;
+
+                for (let line of lines) {
+                    if (line.startsWith('@@')) {
+                        // Parse hunk header to get line numbers
+                        const match = line.match(/@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+                        if (match) {
+                            origIndex = parseInt(match[1]) - 1;
+                            modIndex = parseInt(match[3]) - 1;
+                        }
+                        continue;
+                    }
+
+                    if (line.startsWith('-') && !line.startsWith('---')) {
+                        // Removed line - highlight in original, add space in modified
+                        if (origIndex < originalLines.length) {
+                            const content = this.escapeHtml(originalLines[origIndex]);
+                            originalResult.push(`<div class="diff-line remove"><span class="diff-line-content">${content}</span><button class="diff-transfer-btn" onclick="fileDiffTool.transferLine(${origIndex}, 'toModified')">→</button></div>`);
+                            origIndex++;
+                        }
+                        // Add empty placeholder in modified to maintain alignment
+                        modifiedResult.push(`<div class="diff-line empty">&nbsp;</div>`);
+                    } else if (line.startsWith('+') && !line.startsWith('+++')) {
+                        // Added line - highlight in modified, add space in original
+                        if (modIndex < modifiedLines.length) {
+                            const content = this.escapeHtml(modifiedLines[modIndex]);
+                            modifiedResult.push(`<div class="diff-line add"><span class="diff-line-content">${content}</span><button class="diff-transfer-btn" onclick="fileDiffTool.transferLine(${modIndex}, 'toOriginal')">←</button></div>`);
+                            modIndex++;
+                        }
+                        // Add empty placeholder in original to maintain alignment
+                        originalResult.push(`<div class="diff-line empty">&nbsp;</div>`);
+                    } else if (line.startsWith(' ') || line.startsWith('\\')) {
+                        // Context line - show in both
+                        if (origIndex < originalLines.length) {
+                            originalResult.push(`<div class="diff-line context"><span class="diff-line-content">${this.escapeHtml(originalLines[origIndex])}</span></div>`);
+                            origIndex++;
+                        }
+                        if (modIndex < modifiedLines.length) {
+                            modifiedResult.push(`<div class="diff-line context"><span class="diff-line-content">${this.escapeHtml(modifiedLines[modIndex])}</span></div>`);
+                            modIndex++;
+                        }
+                    }
+                }
+
+                // Add remaining lines as context with placeholders to maintain alignment
+                const maxLines = Math.max(originalLines.length - origIndex, modifiedLines.length - modIndex);
+                for (let i = 0; i < maxLines; i++) {
+                    if (origIndex < originalLines.length) {
+                        originalResult.push(`<div class="diff-line context"><span class="diff-line-content">${this.escapeHtml(originalLines[origIndex])}</span></div>`);
+                        origIndex++;
+                    } else {
+                        originalResult.push(`<div class="diff-line empty">&nbsp;</div>`);
+                    }
+                    
+                    if (modIndex < modifiedLines.length) {
+                        modifiedResult.push(`<div class="diff-line context"><span class="diff-line-content">${this.escapeHtml(modifiedLines[modIndex])}</span></div>`);
+                        modIndex++;
+                    } else {
+                        modifiedResult.push(`<div class="diff-line empty">&nbsp;</div>`);
+                    }
+                }
+
+                return {
+                    originalWithDiff: originalResult.join(''),
+                    modifiedWithDiff: modifiedResult.join('')
+                };
+            }
+
+            setupDiffScrolling() {
+                const fileContent1 = document.getElementById('fileContent1');
+                const fileContent2 = document.getElementById('fileContent2');
+                
+                // Remove any existing scroll listeners
+                if (this.diffScroll1) {
+                    fileContent1.removeEventListener('scroll', this.diffScroll1);
+                }
+                if (this.diffScroll2) {
+                    fileContent2.removeEventListener('scroll', this.diffScroll2);
+                }
+                
+                // Create directional scroll handlers
+                this.diffScroll1 = (e) => {
+                    // Check if mouse is over left panel (master)
+                    const rect = fileContent1.getBoundingClientRect();
+                    const mouseX = this.lastMouseX || 0;
+                    
+                    if (mouseX >= rect.left && mouseX <= rect.right) {
+                        // Left panel is master, right follows
+                        const sourceHeight = fileContent1.scrollHeight - fileContent1.clientHeight;
+                        const targetHeight = fileContent2.scrollHeight - fileContent2.clientHeight;
+                        
+                        if (sourceHeight > 0 && targetHeight > 0) {
+                            const scrollRatio = fileContent1.scrollTop / sourceHeight;
+                            requestAnimationFrame(() => {
+                                fileContent2.scrollTop = scrollRatio * targetHeight;
+                            });
+                        }
+                    }
+                };
+                
+                this.diffScroll2 = (e) => {
+                    // Check if mouse is over right panel (master)
+                    const rect = fileContent2.getBoundingClientRect();
+                    const mouseX = this.lastMouseX || 0;
+                    
+                    if (mouseX >= rect.left && mouseX <= rect.right) {
+                        // Right panel is master, left follows
+                        const sourceHeight = fileContent2.scrollHeight - fileContent2.clientHeight;
+                        const targetHeight = fileContent1.scrollHeight - fileContent1.clientHeight;
+                        
+                        if (sourceHeight > 0 && targetHeight > 0) {
+                            const scrollRatio = fileContent2.scrollTop / sourceHeight;
+                            requestAnimationFrame(() => {
+                                fileContent1.scrollTop = scrollRatio * targetHeight;
+                            });
+                        }
+                    }
+                };
+                
+                // Track mouse position
+                this.trackMouse = (e) => {
+                    this.lastMouseX = e.clientX;
+                };
+                
+                // Add event listeners
+                document.addEventListener('mousemove', this.trackMouse, { passive: true });
+                fileContent1.addEventListener('scroll', this.diffScroll1, { passive: true });
+                fileContent2.addEventListener('scroll', this.diffScroll2, { passive: true });
+            }
+
+            escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+
+            showError(message) {
+                const diffResult = document.getElementById('diffResult');
+                const diffContent = document.getElementById('diffContent');
+                
+                diffContent.innerHTML = `<div class="error">${message}</div>`;
+                diffResult.classList.add('show');
+            }
+
+            transferLine(lineIndex, direction) {
+                const fileContent1 = document.getElementById('fileContent1');
+                const fileContent2 = document.getElementById('fileContent2');
+                
+                // Get current content from divs, stripping HTML for plain text
+                const originalText = this.extractTextContent(fileContent1);
+                const modifiedText = this.extractTextContent(fileContent2);
+                
+                const originalLines = originalText.split('\n');
+                const modifiedLines = modifiedText.split('\n');
+                
+                if (direction === 'toModified') {
+                    // Transfer from original to modified
+                    if (lineIndex < originalLines.length) {
+                        const lineToTransfer = originalLines[lineIndex];
+                        
+                        // Find corresponding position in modified file
+                        let targetIndex = lineIndex;
+                        
+                        // Insert the line
+                        modifiedLines.splice(targetIndex, 0, lineToTransfer);
+                        
+                        // Update both divs with plain text
+                        fileContent1.textContent = originalLines.join('\n');
+                        fileContent2.textContent = modifiedLines.join('\n');
+                        
+                        // Refresh the diff
+                        this.refreshDiff();
+                    }
+                } else if (direction === 'toOriginal') {
+                    // Transfer from modified to original
+                    if (lineIndex < modifiedLines.length) {
+                        const lineToTransfer = modifiedLines[lineIndex];
+                        
+                        // Find corresponding position in original file
+                        let targetIndex = lineIndex;
+                        
+                        // Insert the line
+                        originalLines.splice(targetIndex, 0, lineToTransfer);
+                        
+                        // Update both divs with plain text
+                        fileContent1.textContent = originalLines.join('\n');
+                        fileContent2.textContent = modifiedLines.join('\n');
+                        
+                        // Refresh the diff
+                        this.refreshDiff();
+                    }
+                }
+            }
+
+            async refreshDiff() {
+                if (!this.file1 || !this.file2) return;
+
+                try {
+                    // Get current content from divs, stripping HTML
+                    const fileContent1 = document.getElementById('fileContent1');
+                    const fileContent2 = document.getElementById('fileContent2');
+                    
+                    const originalContent = this.extractTextContent(fileContent1);
+                    const modifiedContent = this.extractTextContent(fileContent2);
+                    
+                    const originalFile = new File([originalContent], this.file1.name, { type: 'text/plain' });
+                    const modifiedFile = new File([modifiedContent], this.file2.name, { type: 'text/plain' });
+                    
+                    const formData = new FormData();
+                    formData.append('file1', originalFile);
+                    formData.append('file2', modifiedFile);
+                    
+                    const response = await fetch('diff.php', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.success) {
+                        this.displayDiffInFiles(result.diff);
+                    }
+                } catch (error) {
+                    console.error('Error refreshing diff:', error);
+                }
+            }
+
+            async recompareEditedContent() {
+                const recompareButton = document.getElementById('recompareButton');
+                const diffButton = document.getElementById('diffButton');
+                
+                // Show loading state
+                recompareButton.innerHTML = 'Recomparing... <span class="loading"></span>';
+                recompareButton.disabled = true;
+                
+                try {
+                    // Get current content from both editable divs, stripping HTML elements
+                    const fileContent1 = document.getElementById('fileContent1');
+                    const fileContent2 = document.getElementById('fileContent2');
+                    
+                    // Extract text content by removing all HTML elements
+                    const originalContent = this.extractTextContent(fileContent1);
+                    const modifiedContent = this.extractTextContent(fileContent2);
+                    
+                    // Create new File objects from edited content
+                    const originalFile = new File([originalContent], this.file1.name, { type: 'text/plain' });
+                    const modifiedFile = new File([modifiedContent], this.file2.name, { type: 'text/plain' });
+                    
+                    const formData = new FormData();
+                    formData.append('file1', originalFile);
+                    formData.append('file2', modifiedFile);
+                    
+                    const response = await fetch('diff.php', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.success) {
+                        // Update the stored file references to the new content
+                        this.file1 = originalFile;
+                        this.file2 = modifiedFile;
+                        
+                        // Display the new diff (with arrows for visual, but clean text for content)
+                        this.displayDiffInFiles(result.diff);
+                    } else {
+                        this.showError(result.error || 'An error occurred while recomparing files');
+                    }
+                } catch (error) {
+                    console.error('Error recomparing:', error);
+                    this.showError('Network error: ' + error.message);
+                } finally {
+                    recompareButton.innerHTML = 'Recompare Edited Content';
+                    recompareButton.disabled = false;
+                }
+            }
+
+            extractTextContent(element) {
+                // Clone the element to avoid modifying the original
+                const clone = element.cloneNode(true);
+                
+                // Remove all button elements
+                const buttons = clone.querySelectorAll('button');
+                buttons.forEach(button => button.remove());
+                
+                // Get the clean text content
+                return clone.textContent || clone.innerText || '';
+            }
+        }
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', () => {
+            window.fileDiffTool = new FileDiffTool();
+        });
+    </script>
+</body>
+</html>
